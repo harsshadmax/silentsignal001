@@ -34,7 +34,9 @@ Bed 04 ships with three prerecorded synthetic demo announcements by [ElevenLabs.
 | हिन्दी (Hindi) | Usha | [Hindi MP3](web/public/alert-voices/bed04-hi.mp3) |
 | தமிழ் (Tamil) | Jez | [Tamil MP3](web/public/alert-voices/bed04-ta.mp3) |
 
-Start the Bed 04 replay, select a language and click **Enable voice and play**. Your click starts a preview and enables one announcement per new active Bed 04 alert in that tab. **Play voice** previews another language on demand. **Mute alerts** stops playback and disables automatic announcements. The alert timeline and bedside check are still handled by the application.
+Start the Bed 04 replay and click **Play All Voices** to hear English, Hindi and Tamil in order. Each clip finishes before the next begins. Click **Stop voice sequence** to end the sequence early.
+
+For automatic playback of a single language on new alerts, select a language and click **Enable voice and play**. Your click starts a preview and enables one announcement per new active Bed 04 alert in that tab. **Play voice** previews another language on demand. **Mute alerts** stops playback and disables automatic announcements. The alert timeline and bedside check are still handled by the application.
 
 The clips identify the alert as a demo and describe the fixed replay cues. They are intended for this noncommercial hackathon demonstration. Live capture mode continues to use its separate notification configuration.
 
