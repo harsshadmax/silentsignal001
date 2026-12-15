@@ -7,8 +7,8 @@ NORMAL -> WATCH -> ALERT -> ESCALATED -> ACKNOWLEDGED -> RECOVERY -> NORMAL
   The escalation chain starts: Nurse 1 is called immediately.
 * ESCALATED: no acknowledgement -> Nurse 2 (2 min) -> Guardian (4 min).
 * ACKNOWLEDGED: dashboard button, Telegram button or the phone call. Chain stops.
-* RECOVERY ("did the care work?"): for up to 30 min after the ack, log "pain eased after N min"
-  or "still high: re-alert". Cooldown: no new alert for 5 min after an ack unless the level worsens.
+* RECOVERY: follow usable signals for up to 30 min after acknowledgement. Cooldown: no new
+  alert for 5 min after acknowledgement unless the level worsens.
 
 step() and acknowledge() return a list of event dicts; the caller logs and acts on them.
 """

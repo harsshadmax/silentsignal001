@@ -1,7 +1,7 @@
 const STATE_TEXT = {
   NORMAL: "Monitoring",
   WATCH: "Watching",
-  ALERT: "Nurse called",
+  ALERT: "Check requested",
   ESCALATED: "Escalated",
   ACKNOWLEDGED: "Acknowledged",
   RECOVERY: "Recovery",
@@ -15,12 +15,12 @@ export function tone(b) {
   return "green";
 }
 
-export default function WardGrid({ beds, liveBed }) {
+export default function WardGrid({ beds, liveBed, simulate }) {
   return (
     <section className="ward">
       <div className="section-head">
         <span className="label">WARD VIEW</span>
-        <span className="label muted">bed {liveBed} live · others simulated</span>
+        <span className="label muted">{simulate ? `Bed ${liveBed} demo · simulated ward` : `Bed ${liveBed} live · others simulated`}</span>
       </div>
       <div className="ward-grid">
         {beds.map((b) => {
@@ -29,12 +29,12 @@ export default function WardGrid({ beds, liveBed }) {
             <div key={b.bed} className={`tile tile-${t} ${b.live ? "tile-live" : ""}`}>
               <div className="tile-top">
                 <span className="tile-bed">BED {b.bed}</span>
-                {b.live ? <span className="chip chip-live">LIVE</span> : <span className="chip">SIM</span>}
+                <span className={b.live ? "chip chip-live" : "chip"}>{b.simulated ? (b.live ? "DEMO" : "SIM") : "LIVE"}</span>
               </div>
-              <div className="tile-state">{b.level === "no_signal" ? "Signal not present" : STATE_TEXT[b.state] || b.state}</div>
+              <div className="tile-state">{b.level === "no_signal" ? "Unable to assess" : STATE_TEXT[b.state] || b.state}</div>
               <div className="tile-meta mono">
                 <span>{b.hr ? `HR ${Math.round(b.hr)}` : "HR —"}</span>
-                <span>SCORE {(b.score ?? 0).toFixed(2)}</span>
+                <span>SCORE {b.level === "no_signal" ? "—" : (b.score ?? 0).toFixed(2)}</span>
               </div>
               {b.pulse_offline && <div className="tile-warn mono">PULSE SENSOR OFFLINE</div>}
               {b.rising && !["ALERT", "ESCALATED"].includes(b.state) && <div className="tile-warn mono">EARLY WARNING · RISING</div>}

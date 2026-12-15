@@ -33,12 +33,12 @@ export default function App() {
           {mode.simulate && <span className="badge badge-sim">SIMULATION</span>}
           {mode.mock_apis && <span className="badge badge-mock">MOCK APIS</span>}
           {alerting > 0 && <span className="badge badge-alert">{alerting} ALERT{alerting > 1 ? "S" : ""}</span>}
-          <span className={`conn conn-${conn}`}><i />{conn === "live" ? "LIVE" : conn.toUpperCase()}</span>
+          <span className={`conn conn-${conn}`}><i />{conn === "live" ? "CONNECTED" : conn.toUpperCase()}</span>
           <Clock />
         </div>
       </header>
 
-      <WardGrid beds={beds} liveBed={mode.live_bed} />
+      <WardGrid beds={beds} liveBed={mode.live_bed} simulate={mode.simulate} />
 
       {live ? (
         <BedView ward={ward} />
@@ -49,8 +49,7 @@ export default function App() {
       )}
 
       <footer className="foot label">
-        Supports nurses, does not replace them · no video or audio is stored · only feature numbers and reason tags
-        leave this laptop · acted training data, not clinically validated
+        {mode.simulate ? "Synthetic ward replay · no clinical validation" : "Prototype monitoring · staff assessment required"}
       </footer>
     </div>
   );

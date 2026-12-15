@@ -81,7 +81,8 @@ class BedEngine:
         durations = {m: self.timers[m].held(t) for m in MODALITIES}
 
         strong = score >= thr and (acts["face"] or 0) >= STRONG_FACE and (acts["sound"] or 0) >= STRONG_SOUND
-        if not any(present(frame, m) for m in ("face", "sound", "movement")):
+        present_now = {m: present(frame, m) for m in MODALITIES}
+        if not any(present_now[m] for m in ("face", "sound", "movement")):
             level = "no_signal"  # never report "calm" when we cannot see or hear the patient
         elif strong:
             level = "strong_pain"
@@ -93,7 +94,11 @@ class BedEngine:
             level = "calm"
 
         tags, heads = reasons_mod.build(frame, acts, contrib, durations, self.baseline)
-        trend = self.trend.update(t, score, thr)
+        if level == "no_signal":
+            self.trend.reset()
+            trend = {"rising": False, "eta_min": None, "slope_per_min": 0.0}
+        else:
+            trend = self.trend.update(t, score, thr)
 
         result = {
             "bed": self.bed,
@@ -104,7 +109,7 @@ class BedEngine:
             "confidence": confidence_label(len(agree)),
             "agreeing": agree,
             "activations": {m: (None if v is None else round(v, 3)) for m, v in acts.items()},
-            "present": {m: acts[m] is not None for m in MODALITIES},
+            "present": present_now,
             "reasons": tags,
             "headline": reasons_mod.headline(heads),
             "trend": trend,

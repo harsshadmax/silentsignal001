@@ -5,7 +5,7 @@ import ScoreChart from "./ScoreChart.jsx";
 import FaceMesh from "./FaceMesh.jsx";
 import Timeline from "./Timeline.jsx";
 
-const LEVEL = { calm: "CALM", watch: "WATCH", discomfort: "DISCOMFORT", strong_pain: "STRONG PAIN", no_signal: "SIGNAL NOT PRESENT" };
+const LEVEL = { calm: "CALM", watch: "WATCH", discomfort: "DISCOMFORT CUES", strong_pain: "STRONG CUES", no_signal: "UNABLE TO ASSESS" };
 const CHAIN = [["nurse_1", "NURSE 1", "0 min"], ["nurse_2", "NURSE 2", "2 min"], ["guardian", "GUARDIAN", "4 min"]];
 const CHECK_OUTCOMES = {
   concern_observed: "Concern observed",
