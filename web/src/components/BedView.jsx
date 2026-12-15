@@ -4,6 +4,7 @@ import SignalBars from "./SignalBars.jsx";
 import ScoreChart from "./ScoreChart.jsx";
 import FaceMesh from "./FaceMesh.jsx";
 import Timeline from "./Timeline.jsx";
+import DemoVoiceAlert from "./DemoVoiceAlert.jsx";
 
 const LEVEL = { calm: "CALM", watch: "WATCH", discomfort: "DISCOMFORT CUES", strong_pain: "STRONG CUES", no_signal: "UNABLE TO ASSESS" };
 const CHAIN = [["nurse_1", "NURSE 1", "0 min"], ["nurse_2", "NURSE 2", "2 min"], ["guardian", "GUARDIAN", "4 min"]];
@@ -172,6 +173,9 @@ export default function BedView({ ward }) {
             </div>
           )}
           {error && <p role="alert">{error}</p>}
+          {live.simulate && live.mock_apis && bed === "04" && (
+            <DemoVoiceAlert incident={incident} alerting={canAck} />
+          )}
           <Escalation state={live.state} />
         </section>
 
