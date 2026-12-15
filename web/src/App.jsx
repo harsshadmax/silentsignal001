@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { useWard } from "./useWard.js";
 import WardGrid from "./components/WardGrid.jsx";
 import BedView from "./components/BedView.jsx";
+import CentralAlarm from "./components/CentralAlarm.jsx";
 
 function Clock() {
   const [now, setNow] = useState(new Date());
@@ -38,6 +39,9 @@ export default function App() {
         </div>
       </header>
 
+      {live?.state?.outcome_based_calls && (
+        <CentralAlarm bed={live.bed} active={live.state.central_alarm_active} />
+      )}
       <WardGrid beds={beds} liveBed={mode.live_bed} simulate={mode.simulate} />
 
       {live ? (

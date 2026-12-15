@@ -16,7 +16,7 @@ from __future__ import annotations
 
 from uuid import uuid4
 
-from silentsignal.alerts.escalation import EscalationChain
+from silentsignal.alerts.escalation import EscalationChain, Step
 from silentsignal.config import settings
 
 NORMAL, WATCH, ALERT, ESCALATED, ACKNOWLEDGED, RECOVERY = (
@@ -26,11 +26,13 @@ WATCH_EXIT_S = 10        # calm this long before WATCH falls back to NORMAL
 ACK_HOLD_S = 3           # ACKNOWLEDGED is shown briefly, then RECOVERY tracking starts
 EASED_S = 60             # usable score below the watch band this long
 MAX_SAMPLE_GAP_S = 3     # expected cadence is one sample per second
+CENTRAL_ALARM_DELAY_S = 30
 
 
 class AlertStateMachine:
-    def __init__(self, bed: str):
+    def __init__(self, bed: str, outcome_based_calls: bool = False):
         self.bed = bed
+        self.outcome_based_calls = outcome_based_calls
         self.state = NORMAL
         self.since = 0.0
         self.above_since: float | None = None
@@ -38,6 +40,8 @@ class AlertStateMachine:
         self.calm_since: float | None = None
         self.chain: EscalationChain | None = None
         self.alert_t: float | None = None
+        self.central_alarm_t: float | None = None
+        self.call_trial = False
         self.incident_id: str | None = None
         self.alert_level: str | None = None
         self.alert_reasons: list[str] = []
@@ -141,21 +145,50 @@ class AlertStateMachine:
         return ev
 
     # ---------- transitions ----------
-    def _start_alert(self, t: float, why: str | None) -> list[dict]:
+    def start_call_trial(self, t: float) -> list[dict]:
+        if not self.outcome_based_calls or self.buzzer:
+            return []
+        return self._start_alert(t, "Simulated calls only", call_trial=True)
+
+    def _start_alert(self, t: float, why: str | None, *, call_trial: bool = False) -> list[dict]:
         r = self.last_result or {}
         starts = [x for x in (self.above_since, self.strong_since) if x is not None]
         duration = round(t - min(starts)) if starts else 0
         self.alert_t = t
+        self.central_alarm_t = None
+        self.call_trial = call_trial
         self.incident_id = uuid4().hex
         self.bedside_check = None
         self.alert_level = r.get("level")
         self.alert_reasons = list(r.get("reasons", []))
-        self.chain = EscalationChain(t)
+        if self.outcome_based_calls:
+            self.chain = EscalationChain(t, [Step(float("inf"), "nurse_1"), Step(float("inf"), "nurse_2")])
+        else:
+            self.chain = EscalationChain(t)
         self.ack_t = None
         self.ack_level = None
-        out = [self._ev(t, "alert", ALERT, why=why, duration_s=duration)]
+        details = {"headline": "CALL TRIAL", "reasons": []} if call_trial else {}
+        out = [self._ev(t, "alert", ALERT, why=why, duration_s=duration, **details)]
         out += self._tick_chain(t)
         return out
+
+    def phone_attempt(self, t: float, incident_id: str, target: str) -> dict | None:
+        if not self.outcome_based_calls or self.incident_id != incident_id or not self.buzzer or not self.chain:
+            return None
+        for step in self.chain.steps:
+            if step.target == target and not step.fired:
+                step.fired = True
+                return self._ev(t, "escalate", ALERT if target == "nurse_1" else ESCALATED,
+                                target=target, seconds_since_alert=round(t - self.alert_t, 1))
+        return None
+
+    def activate_central_alarm(self, t: float, incident_id: str, trigger: str) -> dict | None:
+        if (not self.outcome_based_calls or self.incident_id != incident_id
+                or not self.buzzer or self.central_alarm_t is not None):
+            return None
+        self.central_alarm_t = t
+        return self._ev(t, "central_alarm", ESCALATED, trigger=trigger,
+                        seconds_since_alert=round(t - self.alert_t, 1))
 
     def _tick_chain(self, t: float) -> list[dict]:
         out = []
@@ -181,6 +214,9 @@ class AlertStateMachine:
 
     def snapshot(self, t: float) -> dict:
         return {"state": self.state, "since": self.since, "buzzer": self.buzzer,
+                "outcome_based_calls": self.outcome_based_calls,
+                "call_trial": self.call_trial,
+                "central_alarm_active": self.central_alarm_t is not None and self.buzzer,
                 "incident_id": self.incident_id, "bedside_check": self.bedside_check,
                 "alert_t": self.alert_t, "ack_t": self.ack_t, "cooldown": self.in_cooldown(t),
                 "contacted": self.chain.contacted if self.chain else [],

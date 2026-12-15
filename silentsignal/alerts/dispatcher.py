@@ -13,9 +13,11 @@ import time
 from typing import Callable
 
 from silentsignal.alerts.escalation import contact_for
+from silentsignal.alerts.phone_chain import run_phone_chain
 from silentsignal.config import settings
 from silentsignal.integrations import elevenlabs, telegram
 from silentsignal.integrations.gemini import GeminiWriter
+from silentsignal.integrations.twilio import SimulatedCalls, TwilioCalls
 
 log = logging.getLogger(__name__)
 
@@ -24,21 +26,50 @@ LEVEL_WORDS = {"strong_pain": "strong pain", "discomfort": "discomfort", "watch"
 
 class Dispatcher:
     def __init__(self, on_action: Callable[[str, dict], None] | None = None, speak: bool = True,
-                 is_alert_active: Callable[[str, str], bool] | None = None):
+                 is_alert_active: Callable[[str, str], bool] | None = None, bed04_calls: bool = False):
         self.is_alert_active = is_alert_active
         self.gemini = GeminiWriter()
         self.on_action = on_action or (lambda bed, a: None)
         self.speak = speak
         self.nurse_text: dict[str, str] = {}
         self.guardian_contacted: dict[str, bool] = {}
+        self.bed04_calls = bed04_calls
+        self._phone_stop = threading.Event()
+        self._phone_incident = None
+        self._calls = (SimulatedCalls() if settings.mock_apis else TwilioCalls()) if bed04_calls else None
         self._q: queue.Queue = queue.Queue()
         self._thread = threading.Thread(target=self._run, name="dispatcher", daemon=True)
         self._thread.start()
 
     # ---------- public ----------
     def handle(self, ev: dict) -> None:
+        if self.bed04_calls and ev["bed"] == "04" and ev["type"] == "alert":
+            self._start_phone_chain(ev)
         if ev["type"] in ("alert", "escalate", "acknowledged", "recovered"):
             self._q.put(ev)
+
+    def stop(self) -> None:
+        self._phone_stop.set()
+
+    def _start_phone_chain(self, ev: dict) -> None:
+        incident = ev["incident_id"]
+        if self._phone_incident == incident or self._phone_stop.is_set():
+            return
+        self._phone_incident = incident
+
+        def active():
+            return self.is_alert_active("04", incident)
+
+        def report(target, outcome):
+            self._emit("04", service="twilio", action=f"call_{target}", incident_id=incident,
+                       target=target, call_outcome=outcome, mock=settings.mock_apis)
+
+        def exhausted():
+            self._emit("04", action="phone_chain_exhausted", incident_id=incident)
+
+        threading.Thread(target=run_phone_chain, args=(self._calls, active, report, self._phone_stop),
+                         kwargs={"exhausted": exhausted},
+                         name="bed04-phone-chain", daemon=True).start()
 
     def flush(self, timeout: float = 10.0) -> None:
         """Wait until queued events are handled (tests)."""

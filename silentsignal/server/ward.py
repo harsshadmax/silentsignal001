@@ -41,9 +41,9 @@ def synthetic_calm_baseline() -> Baseline:
 
 
 class Bed:
-    def __init__(self, bed_id: str, source, engine: BedEngine, simulated: bool, live: bool):
+    def __init__(self, bed_id: str, source, engine: BedEngine, simulated: bool, live: bool, outcome_based_calls: bool = False):
         self.id, self.source, self.engine, self.simulated, self.live = bed_id, source, engine, simulated, live
-        self.sm = sm.AlertStateMachine(bed_id)
+        self.sm = sm.AlertStateMachine(bed_id, outcome_based_calls)
         self.result: dict | None = None
         self.lock = threading.RLock()
 
@@ -53,10 +53,14 @@ class Ward:
         self.store = store
         self.broadcast = broadcast
         self.pulse = PulseClient()
-        self.dispatcher = Dispatcher(on_action=self._on_action, speak=speak, is_alert_active=self.is_alert_active)
         self.beds: dict[str, Bed] = {}
         self.live_id = settings.live_bed
+        if settings.bed04_call_escalation and (not settings.simulate or self.live_id != "04"):
+            raise ValueError("BED04_CALL_ESCALATION requires SIMULATE=1 and LIVE_BED=04.")
+        self.dispatcher = Dispatcher(on_action=self._on_action, speak=speak, is_alert_active=self.is_alert_active,
+                                     bed04_calls=settings.bed04_call_escalation)
         self.live_source = None
+        self._central_alarm_timer: threading.Timer | None = None
         self.started_t = time.time()
         # last 5 min of the live bed's score, so a freshly opened dashboard shows the chart at once
         self.history: collections.deque[dict] = collections.deque(maxlen=330)
@@ -93,7 +97,8 @@ class Ward:
         eng = BedEngine(self.live_id, model=bed_model, baseline=live_bl)
         if live_bl is None:
             eng.start_calibration(time.time())  # calibrate on start when no stored baseline
-        self.beds[self.live_id] = Bed(self.live_id, src, eng, simulated=settings.simulate, live=True)
+        self.beds[self.live_id] = Bed(self.live_id, src, eng, simulated=settings.simulate, live=True,
+                                     outcome_based_calls=settings.bed04_call_escalation)
 
         sim_bl = synthetic_calm_baseline()
         for bid, src in simulated_beds(self.live_id).items():
@@ -101,6 +106,13 @@ class Ward:
         self.beds = dict(sorted(self.beds.items()))
 
     def stop(self) -> None:
+        self.dispatcher.stop()
+        bed = self.beds.get(self.live_id)
+        if bed:
+            with bed.lock:
+                if self._central_alarm_timer:
+                    self._central_alarm_timer.cancel()
+                    self._central_alarm_timer = None
         if self.live_source is not None:
             self.live_source.stop()
 
@@ -139,7 +151,7 @@ class Ward:
         return msg
 
     def _sim_nurse(self, bed: Bed, t: float) -> None:
-        auto = getattr(bed.source, "auto_ack", False)
+        auto = not bed.sm.outcome_based_calls and getattr(bed.source, "auto_ack", False)
         if auto and bed.sm.state in (sm.ALERT, sm.ESCALATED) and bed.sm.alert_t and \
                 t - bed.sm.alert_t >= getattr(bed.source, "ack_after_s", 60):
             self.acknowledge(bed.id, by="simulated nurse", channel="simulation", t=t)
@@ -150,14 +162,54 @@ class Ward:
         ev["id"] = self.store.add_event(ev)
         self.broadcast({"type": "event", "event": ev})
         if act:
+            if ev["type"] == "alert" and self.beds[ev["bed"]].sm.outcome_based_calls:
+                delay = max(0.0, ev["t"] + sm.CENTRAL_ALARM_DELAY_S - time.time())
+                timer = threading.Timer(delay, self._activate_central_alarm,
+                                        args=(ev["bed"], ev["incident_id"], "deadline"))
+                timer.daemon = True
+                self._central_alarm_timer = timer
+                timer.start()
             self.dispatcher.handle(ev)
 
+    def _activate_central_alarm(self, bed_id: str, incident_id: str, trigger: str) -> None:
+        bed = self.beds[bed_id]
+        with bed.lock:
+            if self._central_alarm_timer is None:
+                return
+            event = bed.sm.activate_central_alarm(time.time(), incident_id, trigger)
+            if event:
+                self._central_alarm_timer.cancel()
+                self._central_alarm_timer = None
+                self._event(event)
+
     def _on_action(self, bed: str, action: dict) -> None:
+        if action["action"] == "phone_chain_exhausted":
+            self._activate_central_alarm(bed, action["incident_id"], "calls_unacknowledged")
+            return
+        if action.get("call_outcome") == "dialing":
+            entry = self.beds[bed]
+            with entry.lock:
+                event = entry.sm.phone_attempt(action["t"], action["incident_id"], action["target"])
+                if event:
+                    self._event({**event, "mock": action["mock"]})
+            return
         ev = {"bed": bed, "t": action.get("t", time.time()), "type": "action", "reasons": [], **action}
         ev["id"] = self.store.add_event(ev)
         self.broadcast({"type": "event", "event": ev})
 
     # ---------- commands ----------
+    def can_run_call_trial(self, bed_id: str) -> bool:
+        return (bed_id == "04" == self.live_id and settings.simulate and settings.mock_apis
+                and settings.bed04_call_escalation)
+
+    def start_call_trial(self, bed_id: str) -> bool:
+        bed = self.beds[bed_id]
+        with bed.lock:
+            events = bed.sm.start_call_trial(time.time())
+            for event in events:
+                self._event(event, act=True)
+            return bool(events)
+
     def is_alert_active(self, bed_id: str, incident_id: str) -> bool:
         bed = self.beds.get(bed_id)
         if bed is None:
@@ -176,6 +228,9 @@ class Ward:
                 return False
             evs = bed.sm.acknowledge(t, by=by, channel=channel)
             if evs:
+                if bed.sm.outcome_based_calls and self._central_alarm_timer:
+                    self._central_alarm_timer.cancel()
+                    self._central_alarm_timer = None
                 bed.source.acknowledge(t)
             for ev in evs:
                 self._event(ev, act=bed.live)
@@ -250,6 +305,7 @@ class Ward:
         r["pulse_online"] = self.pulse.online(bed_id, t)
         r["simulate"] = settings.simulate
         r["mock_apis"] = settings.mock_apis
+        r["call_trial_available"] = self.can_run_call_trial(bed_id)
         src = b.source
         r["devices"] = getattr(src, "status", {"camera": "simulated", "mic": "simulated"})
         r["vision_fps"] = round(getattr(src, "vision_fps", 0.0), 1)

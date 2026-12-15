@@ -8,6 +8,7 @@ import DemoVoiceAlert from "./DemoVoiceAlert.jsx";
 
 const LEVEL = { calm: "CALM", watch: "WATCH", discomfort: "DISCOMFORT CUES", strong_pain: "STRONG CUES", no_signal: "UNABLE TO ASSESS" };
 const CHAIN = [["nurse_1", "NURSE 1", "0 min"], ["nurse_2", "NURSE 2", "2 min"], ["guardian", "GUARDIAN", "4 min"]];
+const PHONE_CHAIN = [["nurse_1", "NURSE 1", "10 s after alert"], ["nurse_2", "NURSE 2", "After missed or unacknowledged call"]];
 const CHECK_OUTCOMES = {
   concern_observed: "Concern observed",
   no_concern_observed: "No concern observed",
@@ -18,6 +19,14 @@ function Banner({ live }) {
   const st = live.state?.state;
   const head = live.headline;
   if (st === "ALERT" || st === "ESCALATED") {
+    if (live.state.call_trial) {
+      return (
+        <div className="banner banner-red">
+          <span className="banner-main">CALL TRIAL IN PROGRESS</span>
+          <span className="banner-sub mono">Simulated nurse calls</span>
+        </div>
+      );
+    }
     const alertHead = head || (live.state?.alert_reasons || []).slice(0, 3).join(" + ").toUpperCase();
     return (
       <div className="banner banner-red">
@@ -57,10 +66,12 @@ function Escalation({ state }) {
   const acked = ["ACKNOWLEDGED", "RECOVERY"].includes(state?.state) || (!active && state?.ack_t);
   return (
     <div className="chain">
-      {CHAIN.map(([k, name, at]) => (
+      {(state?.outcome_based_calls ? PHONE_CHAIN : CHAIN).map(([k, name, at]) => (
         <div key={k} className={`chain-step ${contacted.has(k) ? (acked ? "done" : "on") : ""}`}>
           <span className="label">{name}</span>
-          <span className="mono chain-at">{contacted.has(k) ? (acked ? "called · stopped" : "calling") : `at ${at}`}</span>
+          <span className="mono chain-at">{contacted.has(k)
+            ? (acked ? "called · stopped" : state?.outcome_based_calls ? "call attempted" : "calling")
+            : state?.outcome_based_calls ? at : `at ${at}`}</span>
         </div>
       ))}
     </div>
@@ -134,6 +145,12 @@ export default function BedView({ ward }) {
           <div className="panel-head label">DISCOMFORT · LAST 5 MIN</div>
           <ScoreChart history={history} threshold={live.threshold} now={lastTick} />
           <div className="actions">
+            {live.call_trial_available && (
+              <button className="btn" disabled={canAck || busy === "trial"}
+                      onClick={() => act("trial", () => post("/api/beds/04/call-trial"))}>
+                {busy === "trial" ? "Starting…" : "Start Call Trial"}
+              </button>
+            )}
             <button className="btn btn-primary" disabled={!canAck || busy === "ack"}
                     onClick={() => act("ack", () => post(`/api/beds/${bed}/ack`, { incident_id: incident }))}>
               ACKNOWLEDGE

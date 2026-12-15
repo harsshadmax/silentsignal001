@@ -28,6 +28,48 @@ def types(events):
     return [e["type"] for e in events]
 
 
+def test_central_alarm_stays_active_until_acknowledged():
+    machine = sm.AlertStateMachine("04", outcome_based_calls=True)
+    alert = machine._start_alert(100, None)[0]
+    incident = alert["incident_id"]
+    assert machine.activate_central_alarm(129, "old-incident", "deadline") is None
+    assert not machine.snapshot(129)["central_alarm_active"]
+    event = machine.activate_central_alarm(130, incident, "deadline")
+    assert event["type"] == "central_alarm" and event["seconds_since_alert"] == 30
+    assert machine.snapshot(130)["central_alarm_active"]
+    assert machine.activate_central_alarm(131, incident, "calls_unacknowledged") is None
+    assert machine.acknowledge(132)
+    assert not machine.snapshot(132)["central_alarm_active"]
+    assert machine.activate_central_alarm(133, incident, "calls_unacknowledged") is None
+
+
+def test_dashboard_starts_only_one_mock_call_trial(monkeypatch, tmp_path):
+    from fastapi.testclient import TestClient
+
+    from silentsignal.server.app import create_app
+
+    monkeypatch.setattr(settings, "db_path", tmp_path / "ward.db")
+    monkeypatch.setattr(settings, "simulate", True)
+    monkeypatch.setattr(settings, "mock_apis", True)
+    monkeypatch.setattr(settings, "live_bed", "04")
+    monkeypatch.setattr(settings, "bed04_call_escalation", True)
+    monkeypatch.delenv("SIM_SESSION", raising=False)
+    monkeypatch.delenv("SYNTHETIC_MODEL_PATH", raising=False)
+    endpoint = "/api/beds/04/call-trial"
+    with TestClient(create_app(start_loop=False, speak=False)) as client:
+        monkeypatch.setattr(settings, "mock_apis", False)
+        assert client.post(endpoint).status_code == 409
+        monkeypatch.setattr(settings, "mock_apis", True)
+        assert client.post(endpoint).status_code == 200
+        assert client.post(endpoint).status_code == 409
+        current = client.get("/api/beds/04").json()
+        assert current["state"]["call_trial"]
+        assert current["state"]["state"] == "ALERT"
+        events = client.get("/api/events?bed=04").json()["events"]
+        assert [event["headline"] for event in events if event["type"] == "alert"] == ["CALL TRIAL"]
+        assert client.post("/api/beds/04/ack", json={"incident_id": current["state"]["incident_id"]}).status_code == 200
+
+
 def test_bedside_check_and_dropout_keep_one_incident(monkeypatch, tmp_path):
     from fastapi.testclient import TestClient
 

@@ -11,10 +11,14 @@ export function describe(e) {
         (e.why ? ` (${e.why})` : "") };
     case "escalate":
       return { tag: "CALL", tone: "red", text: `Calling ${TARGET[e.target] || e.target}` +
-        (e.minutes_since_alert ? ` · ${e.minutes_since_alert} min after alert` : "") };
+        (e.seconds_since_alert != null ? ` · ${Math.round(e.seconds_since_alert)} s after alert`
+          : e.minutes_since_alert ? ` · ${e.minutes_since_alert} min after alert` : "") + (e.mock ? " (mock)" : "") };
     case "acknowledged":
       return { tag: "ACK", tone: "blue", text: `Acknowledged by ${e.by} via ${e.channel}` +
         (e.response_s != null ? ` after ${Math.round(e.response_s)} s` : "") };
+    case "central_alarm":
+      return { tag: "CENTRAL ALARM", tone: "red",
+               text: `No nurse acknowledgement after ${Math.round(e.seconds_since_alert)} s · bedside check required` };
     case "bedside_check":
       return { tag: "CHECK", tone: "blue", text: `Bedside check recorded by ${e.by} · ${e.outcome.replaceAll("_", " ")}` };
     case "signal_lost":
@@ -49,7 +53,7 @@ export function describe(e) {
         guardian_voice_note: "Guardian voice note sent", ack_message: "Telegram: acknowledged", recovery_message: "Telegram: eased",
       }[e.action] || (e.action?.startsWith("guardian_update") ? `Guardian update (${e.action.split("_").pop()}, ${e.service})` : e.action);
       return { tag: e.service?.toUpperCase() || "ACTION", tone: e.ok === false ? "red" : "ink",
-               text: `${label}${mock}${e.text ? ` — “${e.text}”` : ""}${e.ok === false && e.message ? ` — ${e.message}` : ""}` };
+               text: `${label}${mock}${e.call_outcome ? ` · ${e.call_outcome}` : ""}${e.text ? ` — “${e.text}”` : ""}${e.ok === false && e.message ? ` — ${e.message}` : ""}` };
     }
     default:
       return { tag: e.type?.toUpperCase(), tone: "grey", text: (e.reasons || []).join(", ") };

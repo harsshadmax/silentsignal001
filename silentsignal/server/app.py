@@ -118,6 +118,15 @@ def create_app(start_loop: bool = True, speak: bool = True) -> FastAPI:
             raise HTTPException(409, "This alert is no longer waiting for acknowledgement.")
         return {"ok": True}
 
+    @app.post("/api/beds/04/call-trial")
+    def call_trial() -> dict:
+        w = ward()
+        if not w.can_run_call_trial("04"):
+            raise HTTPException(409, "The call trial requires simulated Bed 04 with mock calls enabled.")
+        if not w.start_call_trial("04"):
+            raise HTTPException(409, "A Bed 04 incident is already active. Acknowledge it first.")
+        return {"ok": True}
+
     @app.post("/api/beds/{bed}/bedside-check")
     def bedside_check(bed: str, body: BedsideCheck) -> dict:
         if not ward().record_bedside_check(bed, body.incident_id, body.outcome, body.by):

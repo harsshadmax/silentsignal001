@@ -48,7 +48,13 @@ export function useWard() {
             return next.filter((p) => p.t >= cut);
           });
         } else if (msg.type === "event") {
-          setEvents((e) => [...e, msg.event].slice(-MAX_EVENTS));
+          const event = msg.event;
+          setEvents((e) => [...e, event].slice(-MAX_EVENTS));
+          if (["central_alarm", "acknowledged"].includes(event.type)) {
+            setLive((current) => current?.bed === event.bed && current.state?.incident_id === event.incident_id
+              ? { ...current, state: { ...current.state, central_alarm_active: event.type === "central_alarm" } }
+              : current);
+          }
         }
       };
     };

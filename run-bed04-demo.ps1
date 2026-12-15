@@ -1,6 +1,7 @@
 param(
     [string]$Python = (Join-Path $PSScriptRoot '.venv/Scripts/python.exe'),
-    [int]$Port = 8000
+    [int]$Port = 8000,
+    [switch]$CallEscalation
 )
 
 $ErrorActionPreference = 'Stop'
@@ -9,6 +10,7 @@ Push-Location $PSScriptRoot
 try {
     $env:SIMULATE = '1'
     $env:MOCK_APIS = '1'
+    if ($CallEscalation) { $env:BED04_CALL_ESCALATION = '1' }
     $env:LIVE_BED = '04'
     $env:SERVER_HOST = '127.0.0.1'
     $env:SERVER_PORT = [string]$Port

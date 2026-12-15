@@ -70,6 +70,8 @@ button { font: inherit; }
 .banner-green { background: var(--paper); }
 .banner-blue { background: #e9f0fa; border-color: var(--blue); }
 .banner-grey { background: repeating-linear-gradient(135deg, var(--paper) 0 10px, #eeebe4 10px 20px); }
+.central-alarm { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.central-alarm:not(.banner) { justify-content: flex-end; }
 .early { margin-top: 8px; padding: 8px 12px; border: 1px dashed var(--amber); background: #fffaf0; font-size: 12px; }
 
 .bed-grid { display: grid; grid-template-columns: 1.1fr 1.5fr 0.9fr; gap: 12px; margin-top: 12px; }

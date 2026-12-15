@@ -4,6 +4,7 @@ import json
 import pytest
 
 from silentsignal.alerts.dispatcher import Dispatcher
+from silentsignal.alerts.phone_chain import run_phone_chain
 from silentsignal.config import settings
 from silentsignal.integrations import gemini, mocks
 
@@ -58,3 +59,51 @@ def test_dispatcher_full_chain_in_mock_mode():
     assert "ack_message" in names and "recovery_message" in names
     calls = [m for m in mocks.RECENT if m["action"] == "outbound_call"]
     assert calls[0]["vars"]["bed"] == "04" and calls[0]["vars"]["reason"].startswith("Bed 04")
+
+
+@pytest.mark.parametrize(("outcome", "expected_handoff"), [
+    ("ignored", 20), ("declined", 12), ("hung_up", 14), ("acknowledged", None),
+])
+def test_timed_nurse_handoff(outcome, expected_handoff):
+    class Clock:
+        t = 0.0
+
+        def wait(self, seconds):
+            self.t += seconds
+            return False
+
+        def is_set(self):
+            return False
+
+    clock = Clock()
+    calls_started, calls_stopped = {}, []
+    exhausted_at = []
+
+    class Handsets:
+        def start(self, target):
+            calls_started[target] = clock.t
+            return target
+
+        def status(self, sid):
+            elapsed = clock.t - calls_started[sid]
+            if sid == "nurse_2":
+                return "busy"
+            if outcome == "declined" and elapsed >= 2:
+                return "no-answer"
+            if outcome == "hung_up" and elapsed >= 4:
+                return "completed"
+            if outcome in {"acknowledged", "hung_up"} and elapsed >= 1:
+                return "in-progress"
+            return "ringing"
+
+        def stop(self, sid, status):
+            calls_stopped.append((sid, clock.t))
+            return "canceled"
+
+    run_phone_chain(Handsets(), lambda: outcome != "acknowledged" or clock.t < 13,
+                    lambda target, status: None, clock,
+                    exhausted=lambda: exhausted_at.append(clock.t), clock=lambda: clock.t)
+    assert calls_started["nurse_1"] == 10
+    assert calls_started.get("nurse_2") == expected_handoff
+    assert exhausted_at == ([] if expected_handoff is None else [expected_handoff])
+    assert calls_stopped == ({"ignored": [("nurse_1", 20)], "acknowledged": [("nurse_1", 13)]}.get(outcome, []))
