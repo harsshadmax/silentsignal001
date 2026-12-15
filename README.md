@@ -2,6 +2,23 @@
 
 SilentSignal helps a nurse on an adult stroke recovery ward notice sustained changes in the face, sound or movement of a patient who cannot reliably report discomfort. It asks for a bedside check and records who accepted the alert and what the caregiver observed. This is the Track 03 hackathon prototype. Bed 04 uses synthetic data and mock notifications.
 
+## Bed 04 hackathon demo video
+
+[![Watch the Bed 04 demo, showing the simulated check request](docs/demo/SilentSignal-Bed04-Hackathon-Poster.jpg)](https://raw.githubusercontent.com/harsshadmax/silentsignal001/main/docs/demo/SilentSignal-Bed04-Hackathon-Demo.mp4)
+
+[Watch or download the 1:12 MP4](https://raw.githubusercontent.com/harsshadmax/silentsignal001/main/docs/demo/SilentSignal-Bed04-Hackathon-Demo.mp4). This edited walkthrough uses captures of the running dashboard and the original ElevenLabs audio.
+
+| Time | What you’ll see and hear |
+| --- | --- |
+| 0:00 | Calm baseline and rising cues |
+| 0:07 | Check request with visible reasons and a mock nurse call |
+| 0:11 | One click plays the English, Hindi and Tamil announcements in order |
+| 0:56 | Nurse acknowledges the alert |
+| 1:01 | Bedside check is logged as **Concern observed** |
+| 1:06 | Sensor dropout shows **Unable to assess**, with the bedside check still visible |
+
+The demo uses synthetic data and mock notifications. Voice audio by [ElevenLabs.io](https://elevenlabs.io/).
+
 ## Run the Bed 04 demo on Windows
 
 Use Python 3.11 and Node.js 24 LTS. From the repository root in PowerShell:
