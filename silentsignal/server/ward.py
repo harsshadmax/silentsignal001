@@ -21,6 +21,7 @@ from silentsignal.fusion.baseline import Baseline
 from silentsignal.fusion.engine import BedEngine
 from silentsignal.fusion.features import base_values
 from silentsignal.fusion.model import load_model
+from silentsignal.integrations import elevenlabs
 from silentsignal.integrations.twilio import TwilioDemo
 from silentsignal.sim.scripted import ScriptedPatient, session
 from silentsignal.sim.ward import simulated_beds
@@ -313,6 +314,7 @@ class Ward:
         r["call_trial_available"] = self.can_run_call_trial(bed_id)
         if bed_id == "04" and b.live and b.simulated:
             r["twilio_demo"] = self.twilio_demo.state()
+            r["elevenlabs_demo"] = elevenlabs.demo_voice_state()
         src = b.source
         r["devices"] = getattr(src, "status", {"camera": "simulated", "mic": "simulated"})
         r["vision_fps"] = round(getattr(src, "vision_fps", 0.0), 1)

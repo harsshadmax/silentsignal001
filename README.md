@@ -67,6 +67,12 @@ For automatic playback of a single language on new alerts, select a language and
 
 The clips identify the alert as a demo and describe the fixed replay cues. They are intended for this noncommercial hackathon demonstration. Live capture mode continues to use its separate notification configuration.
 
+### Generate a Bed 04 voice with ElevenLabs
+
+Set `ELEVENLABS_API_KEY` and `ELEVENLABS_VOICE_ID` in the private local `.env`. Run `.\run-bed04-demo.ps1 -ElevenLabsDemo`, select English, Hindi or Tamil, and click **Generate with ElevenLabs**. Play the result in the audio controls that appear. The backend sends a preset demonstration message, defaults to the `eleven_v3` model, and caches the MP3 for repeated playback. You can set `ELEVENLABS_TTS_MODEL` to override the model.
+
+Only this button sends a synthesis request in the demo launcher. The prerecorded **Play voice** and **Play All Voices** buttons and the simulated call chain can run without the ElevenLabs API. The Twilio demo button continues to use the prerecorded English and Tamil clips.
+
 ## Workflow and input processing
 
 [Open the editable two-page draw.io file](docs/diagrams/SilentSignal-Bed04-Workflow.drawio). Start with the walkthrough, then use the technical view to explain where the features, alert and caregiver actions come from.

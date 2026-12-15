@@ -18,7 +18,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
 from silentsignal.config import ROOT, settings
-from silentsignal.integrations import telegram
+from silentsignal.integrations import elevenlabs, telegram
 from silentsignal.integrations.twilio import LOCAL_HOSTS
 from silentsignal.server.webhooks import make_router
 from silentsignal.server.ws import Hub
@@ -46,6 +46,17 @@ class IncidentAction(BaseModel):
 
 class BedsideCheck(IncidentAction):
     outcome: Literal["concern_observed", "no_concern_observed", "unable_to_assess"]
+
+
+class DemoVoiceRequest(BaseModel):
+    language: Literal["en", "hi", "ta"]
+
+
+def local_dashboard_json(request: Request) -> bool:
+    origin = request.headers.get("origin")
+    return (request.url.hostname in LOCAL_HOSTS
+            and request.headers.get("content-type", "").split(";", 1)[0] == "application/json"
+            and (origin is None or origin == str(request.base_url).rstrip("/")))
 
 
 async def ward_loop() -> None:
@@ -130,16 +141,24 @@ def create_app(start_loop: bool = True, speak: bool = True) -> FastAPI:
 
     @app.post("/api/beds/04/twilio-demo")
     def twilio_demo(request: Request) -> dict:
-        content_type = request.headers.get("content-type", "").split(";", 1)[0]
-        origin = request.headers.get("origin")
-        if (request.url.hostname not in LOCAL_HOSTS or content_type != "application/json"
-                or (origin is not None and origin != str(request.base_url).rstrip("/"))):
+        if not local_dashboard_json(request):
             raise HTTPException(403, "This call can only start from the local SilentSignal dashboard.")
         result = ward().twilio_demo.start()
         if not result["ok"]:
             raise HTTPException(409, result["detail"])
         ward().log_twilio_demo()
         return result
+
+    @app.post("/api/beds/04/elevenlabs-voice")
+    def elevenlabs_voice(body: DemoVoiceRequest, request: Request):
+        if not local_dashboard_json(request):
+            raise HTTPException(403, "Voice generation is limited to the local SilentSignal dashboard.")
+        if not elevenlabs.demo_voice_state()["ready"]:
+            raise HTTPException(409, "Start with -ElevenLabsDemo and set the ElevenLabs key and voice ID in .env.")
+        path = elevenlabs.demo_voice(body.language)
+        if path is None:
+            raise HTTPException(502, "ElevenLabs could not generate audio. Check the key, voice, model and usage limits.")
+        return FileResponse(path, media_type="audio/mpeg", headers={"Cache-Control": "no-store"})
 
     @app.post("/api/beds/{bed}/bedside-check")
     def bedside_check(bed: str, body: BedsideCheck) -> dict:

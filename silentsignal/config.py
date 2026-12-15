@@ -37,7 +37,8 @@ class Settings:
     # partners
     gemini_api_key: str = field(default_factory=lambda: _str("GEMINI_API_KEY"))
     gemini_model: str = field(default_factory=lambda: _str("GEMINI_MODEL", "gemini-2.5-flash") or "gemini-2.5-flash")
-    elevenlabs_api_key: str = field(default_factory=lambda: _str("ELEVENLABS_API_KEY"))
+    elevenlabs_api_key: str = field(default_factory=lambda: _str("ELEVENLABS_API_KEY"), repr=False)
+    elevenlabs_tts_model: str = field(default_factory=lambda: _str("ELEVENLABS_TTS_MODEL"))
     elevenlabs_agent_id: str = field(default_factory=lambda: _str("ELEVENLABS_AGENT_ID"))
     elevenlabs_phone_number_id: str = field(default_factory=lambda: _str("ELEVENLABS_AGENT_PHONE_NUMBER_ID"))
     elevenlabs_voice_id: str = field(default_factory=lambda: _str("ELEVENLABS_VOICE_ID"))
@@ -46,6 +47,7 @@ class Settings:
     guardian_phone: str = field(default_factory=lambda: _str("GUARDIAN_PHONE"))
     bed04_call_escalation: bool = field(default_factory=lambda: _bool("BED04_CALL_ESCALATION"))
     bed04_twilio_demo: bool = field(default_factory=lambda: _bool("BED04_TWILIO_DEMO"))
+    bed04_elevenlabs_demo: bool = field(default_factory=lambda: _bool("BED04_ELEVENLABS_DEMO"))
     twilio_account_sid: str = field(default_factory=lambda: _str("TWILIO_ACCOUNT_SID"))
     twilio_auth_token: str = field(default_factory=lambda: _str("TWILIO_AUTH_TOKEN"), repr=False)
     twilio_trial_from: str = field(default_factory=lambda: _str("TWILIO_TRIAL_FROM"))

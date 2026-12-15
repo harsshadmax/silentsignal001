@@ -104,6 +104,45 @@ def test_local_dashboard_twilio_demo_dials_fixed_recipient_once(monkeypatch, tmp
         assert dialed == ["+15550100002"]
 
 
+def test_dashboard_elevenlabs_synthesizes_and_caches_only_the_preset_script(monkeypatch, tmp_path):
+    import httpx
+    from fastapi.testclient import TestClient
+
+    from silentsignal.integrations import elevenlabs
+    from silentsignal.server.app import create_app
+
+    options = {
+        "db_path": tmp_path / "demo.db", "audio_dir": tmp_path / "audio",
+        "simulate": True, "mock_apis": True, "live_bed": "04", "server_host": "127.0.0.1",
+        "bed04_elevenlabs_demo": True, "elevenlabs_api_key": "", "elevenlabs_voice_id": "demo-voice",
+        "elevenlabs_tts_model": "",
+    }
+    for key, value in options.items():
+        monkeypatch.setattr(settings, key, value)
+    requests = []
+
+    def synthesize(url, **kwargs):
+        requests.append((url, kwargs))
+        return httpx.Response(200, headers={"content-type": "audio/mpeg"}, content=b"ID3demo")
+
+    monkeypatch.setattr(elevenlabs.httpx, "post", synthesize)
+    route = "/api/beds/04/elevenlabs-voice"
+    with TestClient(create_app(start_loop=False, speak=False), base_url="http://127.0.0.1") as client:
+        assert client.post(route, json={"language": "ta"}).status_code == 409
+        monkeypatch.setattr(settings, "elevenlabs_api_key", "demo-key")
+        assert client.post(route, json={"language": "ta"}, headers={"Origin": "https://example.com"}).status_code == 403
+        assert client.post(route, json={"language": "../"}).status_code == 422
+        for _ in range(2):
+            response = client.post(route, json={"language": "ta", "text": "must not be sent"})
+            assert response.status_code == 200 and response.content == b"ID3demo"
+            assert response.headers["content-type"] == "audio/mpeg"
+        assert len(requests) == 1
+        url, call = requests[0]
+        assert url.endswith("/v1/text-to-speech/demo-voice")
+        assert call["json"] == {"text": elevenlabs.DEMO_SCRIPTS["ta"], "model_id": "eleven_v3"}
+        assert call["headers"]["xi-api-key"] == "demo-key"
+
+
 def test_bedside_check_and_dropout_keep_one_incident(monkeypatch, tmp_path):
     from fastapi.testclient import TestClient
 

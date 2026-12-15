@@ -5,7 +5,7 @@ Endpoints checked against elevenlabs.io/docs on 2026-12-13:
         conversation_initiation_client_data: {dynamic_variables: {...}}}
         -> {success, message, conversation_id, callSid}
   POST /v1/text-to-speech/{voice_id}?output_format=mp3_44100_128  {text, model_id}
-        eleven_multilingual_v2 supports en, hi and ta.
+        The dashboard voice demo defaults to eleven_v3 for Tamil support.
 """
 from __future__ import annotations
 
@@ -15,6 +15,8 @@ import os
 import shutil
 import subprocess
 from pathlib import Path
+from tempfile import NamedTemporaryFile
+from threading import Lock
 
 import httpx
 
@@ -24,7 +26,25 @@ from silentsignal.integrations import mocks
 log = logging.getLogger(__name__)
 
 API = "https://api.elevenlabs.io"
-TTS_MODEL = os.getenv("ELEVENLABS_TTS_MODEL", "eleven_multilingual_v2")
+DEMO_SCRIPTS = {
+    "en": "SilentSignal demo. Bed four is requesting a bedside check. Please acknowledge the alert on the dashboard.",
+    "hi": "साइलेंट सिग्नल डेमो। बेड नंबर चार पर मरीज़ को देखने का अनुरोध है। कृपया डैशबोर्ड पर अलर्ट स्वीकार करें।",
+    "ta": "சைலன்ட் சிக்னல் செயல்விளக்கம். படுக்கை எண் நான்கில் உள்ளவரை நேரில் சென்று பாருங்கள். கண்காணிப்புத் திரையில் எச்சரிக்கையை உறுதிப்படுத்துங்கள்.",
+}
+_demo_lock = Lock()
+
+
+def demo_voice_state() -> dict:
+    enabled = (settings.simulate and settings.live_bed == "04" and settings.bed04_elevenlabs_demo
+               and settings.server_host in {"127.0.0.1", "::1", "localhost"})
+    return {"enabled": enabled, "ready": enabled and bool(settings.elevenlabs_api_key and settings.elevenlabs_voice_id)}
+
+
+def demo_voice(language: str) -> Path | None:
+    if not demo_voice_state()["ready"]:
+        return None
+    with _demo_lock:
+        return tts(DEMO_SCRIPTS[language], language, demo=True)
 
 
 def _live() -> bool:
@@ -60,27 +80,38 @@ def outbound_call(to_number: str, dynamic_vars: dict) -> dict:
         return {"service": "elevenlabs", "action": "outbound_call", "ok": False, "error": str(e)}
 
 
-def tts(text: str, language: str = "en") -> Path | None:
+def tts(text: str, language: str = "en", *, demo: bool = False) -> Path | None:
     """Text -> mp3 in data/audio (cached by text, so a demo can run on pre-generated audio)."""
     settings.audio_dir.mkdir(parents=True, exist_ok=True)
-    key = hashlib.sha1(f"{settings.elevenlabs_voice_id}|{TTS_MODEL}|{text}".encode()).hexdigest()[:16]
+    model = settings.elevenlabs_tts_model or ("eleven_v3" if demo else "eleven_multilingual_v2")
+    key = hashlib.sha1(f"{settings.elevenlabs_voice_id}|{model}|{text}".encode()).hexdigest()[:16]
     path = settings.audio_dir / f"{language}_{key}.mp3"
     if path.exists():
         return path
-    if not _live() or not settings.elevenlabs_voice_id:
+    if not (_live() or demo and demo_voice_state()["ready"]) or not settings.elevenlabs_voice_id:
         mocks.record("elevenlabs", "tts", language=language, chars=len(text))
         return None
     try:
         r = httpx.post(f"{API}/v1/text-to-speech/{settings.elevenlabs_voice_id}",
                        params={"output_format": "mp3_44100_128"},
-                       json={"text": text, "model_id": TTS_MODEL}, headers=_headers(), timeout=20)
+                       json={"text": text, "model_id": model}, headers=_headers(), timeout=20)
         if r.status_code != 200:
-            log.error("tts failed: %s %s", r.status_code, r.text[:200])
+            log.error("ElevenLabs speech synthesis failed (HTTP %s)", r.status_code)
             return None
-        path.write_bytes(r.content)
+        if not r.content or not r.headers.get("content-type", "").startswith("audio/"):
+            return None
+        temp_path = None
+        try:
+            with NamedTemporaryFile(dir=settings.audio_dir, delete=False) as stage:
+                temp_path = Path(stage.name)
+                stage.write(r.content)
+            temp_path.replace(path)
+        finally:
+            if temp_path is not None:
+                temp_path.unlink(missing_ok=True)
         return path
     except Exception as e:
-        log.error("tts failed: %s", e)
+        log.error("ElevenLabs speech synthesis failed (%s)", type(e).__name__)
         return None
 
 

@@ -2,7 +2,8 @@ param(
     [string]$Python = (Join-Path $PSScriptRoot '.venv/Scripts/python.exe'),
     [int]$Port = 8000,
     [switch]$CallEscalation,
-    [switch]$TwilioDemo
+    [switch]$TwilioDemo,
+    [switch]$ElevenLabsDemo
 )
 
 $ErrorActionPreference = 'Stop'
@@ -13,6 +14,7 @@ try {
     $env:MOCK_APIS = '1'
     if ($CallEscalation) { $env:BED04_CALL_ESCALATION = '1' }
     if ($TwilioDemo) { $env:BED04_TWILIO_DEMO = '1' }
+    if ($ElevenLabsDemo) { $env:BED04_ELEVENLABS_DEMO = '1' }
     $env:LIVE_BED = '04'
     $env:SERVER_HOST = '127.0.0.1'
     $env:SERVER_PORT = [string]$Port

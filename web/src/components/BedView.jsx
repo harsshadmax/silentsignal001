@@ -224,7 +224,7 @@ export default function BedView({ ward }) {
           {twilioNotice && <p role="status">{twilioNotice}</p>}
           {error && <p role="alert">{error}</p>}
           {live.simulate && live.mock_apis && bed === "04" && (
-            <DemoVoiceAlert incident={incident} alerting={canAck} />
+            <DemoVoiceAlert incident={incident} alerting={canAck} elevenlabs={live.elevenlabs_demo} />
           )}
           <Escalation state={live.state} />
         </section>
