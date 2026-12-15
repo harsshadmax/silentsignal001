@@ -47,6 +47,8 @@ Run `.\run-bed04-demo.ps1 -CallEscalation`. Bed 04 waits 10 seconds from the inc
 
 Click **Start Call Trial** on Bed 04 to start the timer immediately without waiting for the replay to detect an incident. The dashboard labels this run as a call trial and simulates two unanswered calls. If a replay incident is already open, acknowledge it before starting a separate trial.
 
+To place one real bilingual call from the dashboard, run `.\run-bed04-demo.ps1 -TwilioDemo` and click **Start Twilio Demo Call**, then **Place one call**. Set `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`, `TWILIO_TRIAL_FROM`, and the verified `NURSE_1_PHONE` privately. The dashboard shows the last four digits before dialing. This button uses the prerecorded English and Tamil alerts and is available on localhost. Automatic alerts still use mock calls when launched this way.
+
 The Windows launcher uses mock calls. For a real trial test, start the backend directly with `SIMULATE=1`, `LIVE_BED=04`, `BED04_CALL_ESCALATION=1`, and `MOCK_APIS=0`. Set `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`, `TWILIO_TRIAL_FROM`, and two distinct trial-verified `NURSE_1_PHONE` and `NURSE_2_PHONE` numbers privately. Each answered call plays the existing English and Tamil ElevenLabs recordings. The app requests cancellation at the ring deadline and confirms the prior call ended before dialing again. Carrier signaling and Twilio latency can affect handset timing.
 
 ## Laptop voice alerts

@@ -45,6 +45,7 @@ class Settings:
     nurse_2_phone: str = field(default_factory=lambda: _str("NURSE_2_PHONE"))
     guardian_phone: str = field(default_factory=lambda: _str("GUARDIAN_PHONE"))
     bed04_call_escalation: bool = field(default_factory=lambda: _bool("BED04_CALL_ESCALATION"))
+    bed04_twilio_demo: bool = field(default_factory=lambda: _bool("BED04_TWILIO_DEMO"))
     twilio_account_sid: str = field(default_factory=lambda: _str("TWILIO_ACCOUNT_SID"))
     twilio_auth_token: str = field(default_factory=lambda: _str("TWILIO_AUTH_TOKEN"), repr=False)
     twilio_trial_from: str = field(default_factory=lambda: _str("TWILIO_TRIAL_FROM"))

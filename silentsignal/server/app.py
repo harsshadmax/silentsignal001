@@ -19,6 +19,7 @@ from pydantic import BaseModel, Field
 
 from silentsignal.config import ROOT, settings
 from silentsignal.integrations import telegram
+from silentsignal.integrations.twilio import LOCAL_HOSTS
 from silentsignal.server.webhooks import make_router
 from silentsignal.server.ws import Hub
 from silentsignal.storage.db import Store
@@ -126,6 +127,19 @@ def create_app(start_loop: bool = True, speak: bool = True) -> FastAPI:
         if not w.start_call_trial("04"):
             raise HTTPException(409, "A Bed 04 incident is already active. Acknowledge it first.")
         return {"ok": True}
+
+    @app.post("/api/beds/04/twilio-demo")
+    def twilio_demo(request: Request) -> dict:
+        content_type = request.headers.get("content-type", "").split(";", 1)[0]
+        origin = request.headers.get("origin")
+        if (request.url.hostname not in LOCAL_HOSTS or content_type != "application/json"
+                or (origin is not None and origin != str(request.base_url).rstrip("/"))):
+            raise HTTPException(403, "This call can only start from the local SilentSignal dashboard.")
+        result = ward().twilio_demo.start()
+        if not result["ok"]:
+            raise HTTPException(409, result["detail"])
+        ward().log_twilio_demo()
+        return result
 
     @app.post("/api/beds/{bed}/bedside-check")
     def bedside_check(bed: str, body: BedsideCheck) -> dict:

@@ -21,6 +21,7 @@ from silentsignal.fusion.baseline import Baseline
 from silentsignal.fusion.engine import BedEngine
 from silentsignal.fusion.features import base_values
 from silentsignal.fusion.model import load_model
+from silentsignal.integrations.twilio import TwilioDemo
 from silentsignal.sim.scripted import ScriptedPatient, session
 from silentsignal.sim.ward import simulated_beds
 from silentsignal.storage.db import Store
@@ -53,6 +54,7 @@ class Ward:
         self.store = store
         self.broadcast = broadcast
         self.pulse = PulseClient()
+        self.twilio_demo = TwilioDemo()
         self.beds: dict[str, Bed] = {}
         self.live_id = settings.live_bed
         if settings.bed04_call_escalation and (not settings.simulate or self.live_id != "04"):
@@ -210,6 +212,9 @@ class Ward:
                 self._event(event, act=True)
             return bool(events)
 
+    def log_twilio_demo(self) -> None:
+        self._on_action("04", {"service": "twilio", "action": "demo_call", "ok": True})
+
     def is_alert_active(self, bed_id: str, incident_id: str) -> bool:
         bed = self.beds.get(bed_id)
         if bed is None:
@@ -306,6 +311,8 @@ class Ward:
         r["simulate"] = settings.simulate
         r["mock_apis"] = settings.mock_apis
         r["call_trial_available"] = self.can_run_call_trial(bed_id)
+        if bed_id == "04" and b.live and b.simulated:
+            r["twilio_demo"] = self.twilio_demo.state()
         src = b.source
         r["devices"] = getattr(src, "status", {"camera": "simulated", "mic": "simulated"})
         r["vision_fps"] = round(getattr(src, "vision_fps", 0.0), 1)

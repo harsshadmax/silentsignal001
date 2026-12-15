@@ -50,6 +50,7 @@ export function describe(e) {
       const label = {
         nurse_reason: `Alert text (${e.service})`, spoken_alert: "Spoken alert on speaker", alert_message: "Telegram alert sent",
         call_nurse_1: "Phone call to Nurse 1", call_nurse_2: "Phone call to Nurse 2", call_guardian: "Phone call to Guardian",
+        demo_call: "Twilio accepted a manual Bed 04 demo call",
         guardian_voice_note: "Guardian voice note sent", ack_message: "Telegram: acknowledged", recovery_message: "Telegram: eased",
       }[e.action] || (e.action?.startsWith("guardian_update") ? `Guardian update (${e.action.split("_").pop()}, ${e.service})` : e.action);
       return { tag: e.service?.toUpperCase() || "ACTION", tone: e.ok === false ? "red" : "ink",

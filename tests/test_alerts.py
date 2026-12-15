@@ -70,6 +70,40 @@ def test_dashboard_starts_only_one_mock_call_trial(monkeypatch, tmp_path):
         assert client.post("/api/beds/04/ack", json={"incident_id": current["state"]["incident_id"]}).status_code == 200
 
 
+def test_local_dashboard_twilio_demo_dials_fixed_recipient_once(monkeypatch, tmp_path):
+    from fastapi.testclient import TestClient
+
+    from silentsignal.integrations.twilio import TwilioCalls
+    from silentsignal.server.app import create_app
+
+    for name, value in {
+        "db_path": tmp_path / "ward.db", "simulate": True, "mock_apis": True,
+        "live_bed": "04", "server_host": "127.0.0.1", "bed04_twilio_demo": False,
+        "bed04_call_escalation": False, "twilio_account_sid": "AC" + "0" * 32,
+        "twilio_auth_token": "mock-token", "twilio_trial_from": "+15550100001",
+        "nurse_1_phone": "+15550100002", "nurse_2_phone": "",
+    }.items():
+        monkeypatch.setattr(settings, name, value)
+    dialed = []
+
+    def place_call(calls, target):
+        dialed.append(calls.contacts[target])
+        return "mock-call"
+
+    monkeypatch.setattr(TwilioCalls, "start", place_call)
+    monkeypatch.setattr(TwilioCalls, "status", lambda calls, sid: "ringing")
+    endpoint = "/api/beds/04/twilio-demo"
+    with TestClient(create_app(start_loop=False, speak=False), base_url="http://127.0.0.1") as client:
+        assert client.post(endpoint, json={}).status_code == 409
+        monkeypatch.setattr(settings, "bed04_twilio_demo", True)
+        assert client.post(endpoint, json={}, headers={"Origin": "https://example.com"}).status_code == 403
+        assert client.post(endpoint).status_code == 403
+        assert client.get("/api/beds/04").json()["twilio_demo"]["recipient_ending"] == "0002"
+        assert client.post(endpoint, json={"to": "+15550100003"}).json() == {"ok": True, "recipient_ending": "0002"}
+        assert client.post(endpoint, json={}).status_code == 409
+        assert dialed == ["+15550100002"]
+
+
 def test_bedside_check_and_dropout_keep_one_incident(monkeypatch, tmp_path):
     from fastapi.testclient import TestClient
 

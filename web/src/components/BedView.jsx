@@ -85,12 +85,15 @@ export default function BedView({ ward }) {
   const [allBeds, setAllBeds] = useState(false);
   const [outcome, setOutcome] = useState("");
   const [error, setError] = useState("");
+  const [confirmTwilio, setConfirmTwilio] = useState(false);
+  const [twilioNotice, setTwilioNotice] = useState("");
   const bed = live.bed;
   const st = live.state?.state;
   const canAck = st === "ALERT" || st === "ESCALATED";
   const incident = live.state?.incident_id;
   const check = live.state?.bedside_check;
   const bl = live.baseline || {};
+  const twilio = live.twilio_demo;
 
   const act = async (name, fn) => {
     setBusy(name);
@@ -151,6 +154,15 @@ export default function BedView({ ward }) {
                 {busy === "trial" ? "Starting…" : "Start Call Trial"}
               </button>
             )}
+            {twilio && (
+              <button className="btn" disabled={busy === "twilio" || confirmTwilio}
+                      onClick={() => {
+                        setTwilioNotice("");
+                        setConfirmTwilio(true);
+                      }}>
+                Start Twilio Demo Call
+              </button>
+            )}
             <button className="btn btn-primary" disabled={!canAck || busy === "ack"}
                     onClick={() => act("ack", () => post(`/api/beds/${bed}/ack`, { incident_id: incident }))}>
               ACKNOWLEDGE
@@ -189,6 +201,27 @@ export default function BedView({ ward }) {
               )}
             </div>
           )}
+          {confirmTwilio && (
+            <div className="actions">
+              <span>{twilio?.ready
+                ? `Place one real call to the phone ending in ${twilio.recipient_ending}. Audio plays in English, then Tamil.`
+                : twilio?.enabled
+                  ? "Check the local Twilio settings and any pending call in Voice Logs."
+                  : "Launch Bed 04 with -TwilioDemo to enable real calls from this button."}</span>
+              {twilio?.ready && (
+                <button className="btn btn-primary" onClick={() => {
+                  setConfirmTwilio(false);
+                  act("twilio", async () => {
+                    const result = await post("/api/beds/04/twilio-demo", {});
+                    if (result.ok) setTwilioNotice(`Twilio accepted the call to the phone ending in ${result.recipient_ending}.`);
+                    return result;
+                  });
+                }}>Place one call</button>
+              )}
+              <button className="btn" onClick={() => setConfirmTwilio(false)}>Cancel</button>
+            </div>
+          )}
+          {twilioNotice && <p role="status">{twilioNotice}</p>}
           {error && <p role="alert">{error}</p>}
           {live.simulate && live.mock_apis && bed === "04" && (
             <DemoVoiceAlert incident={incident} alerting={canAck} />
